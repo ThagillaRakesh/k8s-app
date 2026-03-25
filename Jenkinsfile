@@ -39,7 +39,7 @@ pipeline {
             steps {
                 sh '''
                 # Load latest image into Minikube
-                minikube image load rakeshthagilla/my-k8s-app
+                minikube image load rakeshthagilla/my-k8s-app:v1
 
                 # Apply manifests
                 minikube kubectl -- apply -f deployment.yaml
