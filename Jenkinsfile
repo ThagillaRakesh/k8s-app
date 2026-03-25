@@ -1,13 +1,9 @@
 pipeline {
     agent any
 
-    environment {
-        IMAGE_NAME = "rakeshthagilla/my-k8s-app:v1"
-    }
-
     stages {
 
-        stage('Build JAR') {
+        stage('Install Dependencies') {
             steps {
                 sh 'mvn clean package -Dmaven.test.skip=true'
             }
@@ -16,16 +12,25 @@ pipeline {
         stage('Build Docker Image') {
             steps {
                 sh '''
-                docker build -t my-k8s-app:v1 .
-                docker tag my-k8s-app:v1 "rakeshthagilla/my-k8s-app:v1"
+                docker build -t my-k8s-app:${BUILD_NUMBER} .
+                docker tag my-k8s-app:${BUILD_NUMBER} rakeshthagilla/my-k8s-app:latest
                 '''
             }
         }
 
         stage('Push Docker Image') {
             steps {
+                sh 'docker push rakeshthagilla/my-k8s-app:latest'
+            }
+        }
+
+        stage('Start Minikube if not running') {
+            steps {
                 sh '''
-                docker push "rakeshthagilla/my-k8s-app:v1"
+                if ! minikube status | grep -q "apiserver: Running"; then
+                    echo "Minikube is not running. Starting now..."
+                    minikube start --driver=docker --memory=2048 --cpus=2
+                fi
                 '''
             }
         }
@@ -33,25 +38,15 @@ pipeline {
         stage('Deploy to Kubernetes') {
             steps {
                 sh '''
-                echo "Deploying to Kubernetes..."
+                # Load latest image into Minikube
+                minikube image load rakeshthagilla/my-k8s-app
 
-                kubectl apply -f deployment.yaml
-                kubectl apply -f service.yaml
-
-                kubectl rollout status deployment/my-app
-                kubectl get pods
-                kubectl get svc
+                # Apply manifests
+                minikube kubectl -- apply -f deployment.yaml
+                minikube kubectl -- apply -f service.yaml
+                minikube service my-app
                 '''
             }
-        }
-    }
-
-    post {
-        success {
-            echo 'CI/CD Pipeline executed successfully 🚀'
-        }
-        failure {
-            echo 'Pipeline failed ❌'
         }
     }
 }
